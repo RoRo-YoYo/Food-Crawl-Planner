@@ -1,46 +1,62 @@
-import uuid
-import boto3
-from decimal import Decimal
-dynamodb = boto3.resource('dynamodb', region_name='us-east-2')
-table = dynamodb.Table('userPreferences')
+import json
+import user_helper_function
+
+def lambda_handler(event, context):
+    try:
+        # Get the HTTP method (works for both HTTP API and REST API)
+        method = event.get("requestContext", {}).get("http", {}).get("method") or event.get("httpMethod")
+
+        if method == "GET":
+            users =  user_helper_function.get_all_user_helper()
+
+            return {
+                    "statusCode": 200,
+                    "headers": {
+                            "Content-Type": "application/json"
+                            },
+                        "body": json.dumps({
+                            "message": "success",
+                            "data": users
+                        }, default=float
+                        )
+                        }
 
 
-def create_users_helper(user):
-    '''
-    Generate a unique user_id and insert a new user into DynamoDB. Returns the newly created user.
-    '''
-    user["user_id"] = str(uuid.uuid4())
+        elif method == "POST":
+            user = json.loads(event["body"])
 
-    table.put_item(
-        Item=user,
-        ConditionExpression="attribute_not_exists(user_id)"
-    )
+            created_user = user_helper_function.create_users_helper(user)
 
-    return user
+            return {
+                "statusCode": 201,
+                "headers": {
+                    "Content-Type": "application/json"
+                },
+                "body": json.dumps({
+                    "message": "User successfully created",
+                    "data": created_user
+                })
+            }
 
 
-def get_all_user_helper():
-    '''
-    Retrieve all user and preference from DynamoDB. Used for frontend dropdown and multiselect options. Returns a list of dictionaries.
-    '''
-    users = []
+        else:
 
-    #response = table.scan(
-    #    ProjectionExpression="user_id, #n",
-    #    ExpressionAttributeNames={"#n": "name"})
+            return {
+                "statusCode": 405,
+                "body": json.dumps({
+                    "message": "Method not allowed",
+                    "data": []
+                })
+            }
 
-    response = table.scan()
+    except Exception as err:
 
-    users.extend(response["Items"])
+        print(str(err))
 
-    while "LastEvaluatedKey" in response:
-        response = table.scan(
-            ProjectionExpression="user_id, #n",
-            ExpressionAttributeNames={"#n": "name"},
-            ExclusiveStartKey=response["LastEvaluatedKey"]
-        )
-
-        users.extend(response["Items"])
-
-    return users
-    
+        return {
+            "statusCode": 500,
+            "body": json.dumps({
+                "message": str(err),
+                "data": []
+            })
+        }
